@@ -315,62 +315,77 @@ const dominance = await proClient.stablecoins.getDominance("ethereum", 1);
 
 Yield farming, lending, staking, and perpetual funding rates. **All endpoints require Pro API key.**
 
-### getPools
+### getEarn
 
-Get all yield pools with current APY.
+Get all earn pools (pools with at least $10K supplied).
 
 ```typescript
-const pools = await proClient.yields.getPools();
-// Returns: { status: string; data: YieldPool[] }
+const { as_of, data } = await proClient.yields.getEarn();
+// Returns: { as_of?: string; data: EarnPool[] }
+const pool = data[0];
+pool.protocol; // "Aave V3" (display name, not a slug)
+pool.apy.current.total; // also apy.avg_7d / apy.avg_30d, each { base, reward, total }
+pool.underlying_tokens; // [{ address, symbol, decimals }]
 ```
 
-### getPoolsOld
+### queryEarn
 
-Get legacy yield pools format with additional fields.
+Filter and paginate earn pools server-side. `chain` and `protocol` are slugs (up to 20 values each); rows are sorted by TVL descending.
 
 ```typescript
-const pools = await proClient.yields.getPoolsOld();
+const { data, pagination } = await proClient.yields.queryEarn({
+  chain: ["ethereum", "arbitrum"],
+  protocol: "aave-v3",
+  stablecoin: true, // also single_asset_exposure, impermanent_loss_risk
+  min_tvl: 1_000_000,
+  limit: 100, // 1-300, default 100
+  page: 1,
+});
+// Returns: { data: EarnPool[]; pagination: { total; page; limit } }
 ```
 
-### getPoolChart
+### getEarnHistory
 
-Get historical APY and TVL for a specific pool.
+Get daily TVL/APY history for an earn pool. `range` is `"30d"`, `"90d"` or `"max"` (default).
 
 ```typescript
-const chart = await proClient.yields.getPoolChart("pool-uuid-here");
+const { data } = await proClient.yields.getEarnHistory("747c1d2a-c668-4682-b9f9-296708a3dd90", "30d");
+// Returns: { data: EarnHistoryPoint[] } — { date, tvl_usd, apy: { avg_1d, avg_7d, avg_30d }, ... }
 ```
 
-### getBorrowPools
+### getBorrowMarkets
 
-Get lending/borrowing pools with supply and borrow rates.
+Get all borrow markets with supply APY, borrow cost, LTV, and liquidity.
 
 ```typescript
-const borrowPools = await proClient.yields.getBorrowPools();
+const { data } = await proClient.yields.getBorrowMarkets();
+// Returns: { as_of?: string; data: BorrowMarket[] }
 ```
 
-### getLendBorrowChart
+### getBorrowMarketHistory
 
-Get historical lending and borrowing rates.
+Get daily borrow-side history for a market. `range` is `"30d"`, `"90d"` or `"max"` (default).
 
 ```typescript
-const chart = await proClient.yields.getLendBorrowChart("pool-uuid-here");
+const { data } = await proClient.yields.getBorrowMarketHistory("e880e828-ca59-4ec6-8d4f-27182a4dc23d", "90d");
+// Returns: { data: BorrowMarketHistoryPoint[] }
 ```
 
-### getPerps
+### getPerpFundingRates
 
-Get perpetual futures funding rates.
+Get perpetual futures funding rates, open interest and index price (Binance and OKX).
 
 ```typescript
-const perps = await proClient.yields.getPerps();
+const perps = await proClient.yields.getPerpFundingRates();
 // Returns: { status: string; data: PerpPool[] }
 ```
 
-### getLsdRates
+### getLstRates
 
-Get liquid staking derivative exchange rates.
+Get liquid staking token exchange rates.
 
 ```typescript
-const lsdRates = await proClient.yields.getLsdRates();
+const lstRates = await proClient.yields.getLstRates();
 // Returns: LsdRate[]
 ```
 
@@ -662,36 +677,79 @@ Response includes:
 
 ## Bridges 🔐
 
-Cross-chain bridge volume and transaction data. **All endpoints require Pro API key.**
+Cross-chain bridge volumes and transfer counts from the dimensions API (`/api/v2/.../bridges`). **All endpoints require Pro API key.**
 
-### getAll
+Bridges are identified by protocol slug (e.g. `optimism-bridge`, `cbridge`), chains by name (e.g. `Ethereum`), and categories by slug (e.g. `canonical-bridge`). Discover them with `getMetrics()` and `getCategories()`. Legacy numeric bridge IDs (`getById`, `getTransactions`) are a different identifier set.
 
-Get all bridges with volume data.
+Every method accepts an optional `{ dataType }` (see `BridgeDataType`):
 
-```typescript
-const bridges = await proClient.bridges.getAll();
+| dataType | Unit | Meaning |
+| --- | --- | --- |
+| `dailyAggregatedVolume` (default) | USD | Protocol level: outgoing volume across chains. Per chain: incoming + outgoing. |
+| `dailyOutgoingVolume` | USD | Value leaving each chain through the bridge. |
+| `dailyIncomingVolume` | USD | Value arriving on each chain through the bridge. |
+| `dailyTxCount` | Transfers | Protocol level: outgoing transfers. Per chain: incoming + outgoing. |
+| `dailyOutgoingTxCount` | Transfers | Transfers leaving each chain. |
+| `dailyIncomingTxCount` | Transfers | Transfers arriving on each chain. |
 
-// Include chain breakdown
-const bridges = await proClient.bridges.getAll({ includeChains: true });
-```
+Per-chain aggregated values count both directions, so summing a chain breakdown can double count a transfer. Use the protocol chart for a bridge's total. Chain netflow = `dailyIncomingVolume` − `dailyOutgoingVolume`.
 
-### getById
-
-Get detailed bridge information.
-
-```typescript
-const bridge = await proClient.bridges.getById(1);
-// Returns: BridgeDetail with volume breakdown, tx counts, chain breakdown
-```
-
-### getVolumeByChain
-
-Get bridge volume for a specific chain.
+### Metrics
 
 ```typescript
-const volume = await proClient.bridges.getVolumeByChain("Ethereum");
-// Returns: BridgeVolumeDataPoint[]
+import { BridgeDataType } from "@defillama/api";
+
+const all = await proClient.bridges.getMetrics();
+// Returns: BridgeMetricsResponse { total24h, total7d, ..., allChains, protocols: BridgeDimensionProtocol[] }
+
+const eth = await proClient.bridges.getMetricsByChain("Ethereum", {
+  dataType: BridgeDataType.DAILY_TX_COUNT,
+});
+
+const op = await proClient.bridges.getMetricsByProtocol("optimism-bridge");
+// Returns: BridgeMetricsByProtocolResponse (metadata, totals, chainBreakdown)
+
+const categories = await proClient.bridges.getCategories();
+// Returns: BridgeCategorySummary[] { category, total24h, total7d, total30d, chains }
+
+const canonical = await proClient.bridges.getMetricsByCategory("canonical-bridge");
+const canonicalEth = await proClient.bridges.getMetricsByCategoryAndChain("canonical-bridge", "Ethereum");
 ```
+
+### Charts
+
+Single series return `[timestamp, value][]`; breakdowns return `[timestamp, { [key]: value }][]`. Timestamps are Unix seconds at the start of each UTC day.
+
+```typescript
+await proClient.bridges.getChart();
+await proClient.bridges.getChartChainBreakdown();
+await proClient.bridges.getChartProtocolBreakdown();
+
+await proClient.bridges.getChartByChain("Ethereum", { dataType: "dailyOutgoingVolume" });
+await proClient.bridges.getChartByChainProtocolBreakdown("Ethereum");
+
+await proClient.bridges.getChartByProtocol("optimism-bridge", { dataType: "dailyTxCount" });
+await proClient.bridges.getChartByProtocolChainBreakdown("optimism-bridge", { dataType: "dailyIncomingVolume" });
+await proClient.bridges.getChartByProtocolVersionBreakdown("optimism-bridge");
+
+await proClient.bridges.getChartByCategory("canonical-bridge");
+await proClient.bridges.getChartByCategoryChainBreakdown("canonical-bridge");
+await proClient.bridges.getChartByCategoryProtocolBreakdown("canonical-bridge");
+await proClient.bridges.getChartByCategoryAndChain("canonical-bridge", "Ethereum");
+await proClient.bridges.getChartByCategoryAndChainProtocolBreakdown("canonical-bridge", "Ethereum");
+```
+
+### Legacy bridges API
+
+All methods that call the legacy `/bridges/*` routes are deprecated. The legacy bridges server will be shut down
+
+| Deprecated | Replacement |
+| --- | --- |
+| `getAll` | `getMetrics` |
+| `getById` | `getMetricsByProtocol` (takes a protocol slug, not the numeric ID) |
+| `getVolumeByChain` | `getChartByChain` with `dailyIncomingVolume` / `dailyOutgoingVolume` |
+| `getDayStats` | None |
+| `getTransactions` | None |
 
 ### getDayStats
 
@@ -1148,7 +1206,7 @@ import {
 } from "@defillama/api";
 
 try {
-  const data = await client.yields.getPools();
+  const data = await client.yields.getEarn();
 } catch (error) {
   if (error instanceof ApiKeyRequiredError) {
     console.log("Pro API key required for this endpoint");
@@ -1186,10 +1244,15 @@ import type {
   StablecoinDetails,
 
   // Yields
-  YieldPool,
-  BorrowPool,
+  EarnPool,
+  EarnHistoryPoint,
+  EarnQueryParams,
+  BorrowMarket,
+  BorrowMarketHistoryPoint,
   PerpPool,
   LsdRate,
+  YieldPool, // deprecated (v1)
+  BorrowPool, // deprecated (v1)
 
   // Volumes
   DexOverviewResponse,
@@ -1210,8 +1273,9 @@ import type {
   EmissionDetailResponse,
 
   // Bridges
-  BridgeSummary,
-  BridgeDetail,
+  BridgeMetricsResponse,
+  BridgeMetricsByProtocolResponse,
+  BridgeChartDataPoint,
   BridgeTransaction,
 
   // Ecosystem
@@ -1273,7 +1337,7 @@ import type {
 ## Constants
 
 ```typescript
-import { AdapterType, FeeDataType, VolumeDataType } from "@defillama/api";
+import { AdapterType, BridgeDataType, FeeDataType, VolumeDataType } from "@defillama/api";
 
 // Adapter Types
 AdapterType.DEXS; // "dexs"
@@ -1283,6 +1347,7 @@ AdapterType.DERIVATIVES; // "derivatives"
 AdapterType.AGGREGATOR_DERIVATIVES; // "aggregator-derivatives"
 AdapterType.OPTIONS; // "options"
 AdapterType.BRIDGE_AGGREGATORS; // "bridge-aggregators"
+AdapterType.BRIDGES; // "bridges"
 AdapterType.OPEN_INTEREST; // "open-interest"
 
 // Volume Data Types
@@ -1293,6 +1358,14 @@ VolumeDataType.DAILY_BRIDGE_VOLUME; // "dailyBridgeVolume"
 VolumeDataType.OPEN_INTEREST_AT_END; // "openInterestAtEnd"
 VolumeDataType.SHORT_OPEN_INTEREST_AT_END; // "shortOpenInterestAtEnd"
 VolumeDataType.LONG_OPEN_INTEREST_AT_END; // "longOpenInterestAtEnd"
+
+// Bridge Data Types
+BridgeDataType.DAILY_AGGREGATED_VOLUME; // "dailyAggregatedVolume"
+BridgeDataType.DAILY_OUTGOING_VOLUME; // "dailyOutgoingVolume"
+BridgeDataType.DAILY_INCOMING_VOLUME; // "dailyIncomingVolume"
+BridgeDataType.DAILY_TX_COUNT; // "dailyTxCount"
+BridgeDataType.DAILY_OUTGOING_TX_COUNT; // "dailyOutgoingTxCount"
+BridgeDataType.DAILY_INCOMING_TX_COUNT; // "dailyIncomingTxCount"
 ```
 
 ---
