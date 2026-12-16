@@ -65,8 +65,8 @@ export interface RwaAsset {
 
 /**
  * One classification slice in segmented RWA stats. Each top-level group
- * (`byChain`, `byCategory`, `byPlatform`, `byAssetGroup`) is split into four
- * non-overlapping slices.
+ * (`byChain`, `byCategory`, `byPlatform`, `byAssetGroup`) is split into slices;
+ * the API currently returns only `base`.
  */
 export interface RwaStatsBucket {
   onChainMcap: number;
@@ -77,14 +77,17 @@ export interface RwaStatsBucket {
 }
 
 /**
- * Four non-overlapping slices by asset classification used by `byChain`,
+ * Classification slices by asset classification used by `byChain`,
  * `byCategory`, `byPlatform`, and `byAssetGroup`.
  */
 export interface RwaStatsBucketGroup {
   base: RwaStatsBucket;
-  stablecoinsOnly: RwaStatsBucket;
-  governanceOnly: RwaStatsBucket;
-  stablecoinsAndGovernance: RwaStatsBucket;
+  /** Not present in the current API response. */
+  stablecoinsOnly?: RwaStatsBucket;
+  /** Not present in the current API response. */
+  governanceOnly?: RwaStatsBucket;
+  /** Not present in the current API response. */
+  stablecoinsAndGovernance?: RwaStatsBucket;
 }
 
 /**
@@ -137,10 +140,6 @@ export type RwaBreakdownChartResponse = RwaBreakdownChartRow[];
 export interface RwaBreakdownOptions {
   /** Which metric to return columns for. Defaults to `onChainMcap` server-side. */
   key?: RwaChartMetricKey;
-  /** Include stablecoin-classified assets. Defaults to `false`. */
-  includeStablecoin?: boolean;
-  /** Include governance-classified assets. Defaults to `false`. */
-  includeGovernance?: boolean;
 }
 
 /** Response shape for `/category/:category`, `/assetGroup/:assetGroup`, `/chain/:chain`. */

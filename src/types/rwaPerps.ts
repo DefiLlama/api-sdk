@@ -13,8 +13,8 @@ export interface RwaPerpsMarket {
   volume24hChange24h?: number | null;
   price: number;
   priceChange24h: number | null;
-  fundingRate: number;
-  premium: number;
+  fundingRate: number | null;
+  premium: number | null;
   cumulativeFunding: number;
   referenceAsset: string | null;
   referenceAssetGroup: string | null;
@@ -41,10 +41,10 @@ export interface RwaPerpsMarket {
   volume7d: number;
   volume30d: number;
   volumeAllTime: number;
-  estimatedProtocolFees24h: number;
-  estimatedProtocolFees7d: number;
-  estimatedProtocolFees30d: number;
-  estimatedProtocolFeesAllTime: number;
+  estimatedProtocolFees24h?: number | null;
+  estimatedProtocolFees7d?: number | null;
+  estimatedProtocolFees30d?: number | null;
+  estimatedProtocolFeesAllTime?: number | null;
 }
 
 /**
@@ -69,9 +69,9 @@ export interface RwaPerpsMarketChartPoint {
   openInterest: number;
   volume24h: number;
   price: number;
-  priceChange24h: number;
-  fundingRate: number;
-  premium: number;
+  priceChange24h: number | null;
+  fundingRate: number | null;
+  premium: number | null;
   cumulativeFunding: number;
 }
 

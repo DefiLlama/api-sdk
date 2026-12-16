@@ -55,8 +55,9 @@ function normalizeFundingHistoryPoint(
  * const stats = await client.rwaPerps.getStats();
  * console.log(`Tracking ${stats.totalMarkets} perps markets`);
  *
- * const hyperliquidMarkets = await client.rwaPerps.getMarketsByVenue('hyperliquid');
- * console.log(`Hyperliquid markets: ${hyperliquidMarkets.length}`);
+ * const [market] = await client.rwaPerps.getCurrent();
+ * const venueMarkets = await client.rwaPerps.getMarketsByVenue(market.venue);
+ * console.log(`${market.venue} markets: ${venueMarkets.length}`);
  * ```
  */
 export class RwaPerpsModule {
@@ -115,8 +116,8 @@ export class RwaPerpsModule {
    * ```typescript
    * const stats = await client.rwaPerps.getStats();
    * console.log(`Total OI: $${stats.totalOpenInterest.toLocaleString()}`);
-   * const hl = stats.byVenue['hyperliquid'];
-   * if (hl) console.log(`Hyperliquid: ${hl.markets} markets, $${hl.openInterest} OI`);
+   * const [venue, v] = Object.entries(stats.byVenue)[0];
+   * console.log(`${venue}: ${v.markets} markets, $${v.openInterest} OI`);
    * ```
    */
   async getStats(): Promise<RwaPerpsStatsResponse> {
@@ -136,7 +137,7 @@ export class RwaPerpsModule {
    * @example
    * ```typescript
    * const idMap = await client.rwaPerps.getIdMap();
-   * const id = idMap['hyperliquid:btc-usd'];
+   * const [id] = Object.values(idMap);
    * ```
    */
   async getIdMap(): Promise<RwaPerpsIdMapResponse> {
@@ -151,12 +152,13 @@ export class RwaPerpsModule {
    * aliases via the id-map before lookup.
    * Requires a Pro API key.
    *
-   * @param id - Market id (e.g. `'hyperliquid:btc-usd'`) or alias.
+   * @param id - Market id (from `getCurrent()` or `getList()`) or alias.
    * @returns The matching market record.
    *
    * @example
    * ```typescript
-   * const market = await client.rwaPerps.getMarket('hyperliquid:btc-usd');
+   * const [first] = await client.rwaPerps.getCurrent();
+   * const market = await client.rwaPerps.getMarket(first.id);
    * console.log(`Funding rate: ${market.fundingRate}`);
    * ```
    */
@@ -180,7 +182,8 @@ export class RwaPerpsModule {
    *
    * @example
    * ```typescript
-   * const markets = await client.rwaPerps.getMarketsByContract('btc-usd');
+   * const [first] = await client.rwaPerps.getCurrent();
+   * const markets = await client.rwaPerps.getMarketsByContract(first.contract);
    * ```
    */
   async getMarketsByContract(contract: string): Promise<RwaPerpsMarket[]> {
@@ -197,7 +200,7 @@ export class RwaPerpsModule {
    * Note: the upstream server returns `404` (surfaced as `NotFoundError`) when
    * no markets match the venue, rather than an empty array.
    *
-   * @param venue - Venue identifier, e.g. `'hyperliquid'`.
+   * @param venue - Venue identifier, taken from `getCurrent()` (`market.venue`).
    * @returns Markets at the venue.
    * @throws {NotFoundError} If no markets match the venue.
    */
@@ -248,7 +251,8 @@ export class RwaPerpsModule {
    *
    * @example
    * ```typescript
-   * const series = await client.rwaPerps.getMarketChart('hyperliquid:btc-usd');
+   * const [first] = await client.rwaPerps.getCurrent();
+   * const series = await client.rwaPerps.getMarketChart(first.id);
    * const latest = series.at(-1);
    * console.log('Latest OI:', latest?.openInterest);
    * ```
@@ -264,7 +268,7 @@ export class RwaPerpsModule {
    * Get the aggregated historical chart for a single venue.
    * Requires a Pro API key.
    *
-   * @param venue - Venue identifier, e.g. `'hyperliquid'`.
+   * @param venue - Venue identifier, taken from `getCurrent()` (`market.venue`).
    * @returns Aggregate time-series for the venue.
    */
   async getVenueChart(venue: string): Promise<RwaPerpsAggregateHistoricalPoint[]> {
@@ -344,9 +348,10 @@ export class RwaPerpsModule {
    *
    * @example
    * ```typescript
+   * const [first] = await client.rwaPerps.getCurrent();
    * const rows = await client.rwaPerps.getContractBreakdownChart({
    *   key: 'volume24h',
-   *   venue: 'hyperliquid',
+   *   venue: first.venue,
    * });
    * ```
    */
@@ -379,7 +384,8 @@ export class RwaPerpsModule {
    * @example
    * ```typescript
    * const sevenDaysAgo = Math.floor(Date.now() / 1000) - 7 * 24 * 60 * 60;
-   * const history = await client.rwaPerps.getFundingHistory('hyperliquid:btc-usd', {
+   * const [first] = await client.rwaPerps.getCurrent();
+   * const history = await client.rwaPerps.getFundingHistory(first.id, {
    *   startTime: sevenDaysAgo,
    * });
    * console.log(`${history.length} funding payments in the last 7 days`);

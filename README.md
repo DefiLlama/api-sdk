@@ -879,12 +879,13 @@ Get a lightweight enumeration of canonical market ids, platforms, chains, catego
 
 ```typescript
 const list = await proClient.rwa.getList();
-const ondoId = list.idMap["ondo-finance-usdy"];
+const [slug] = list.canonicalMarketIds;
+const assetId = list.idMap[slug];
 ```
 
 ### getStats
 
-Get aggregate stats segmented by chain, category, platform, and asset group. Each segment is split into `base` / `stablecoinsOnly` / `governanceOnly` / `stablecoinsAndGovernance`.
+Get aggregate stats segmented by chain, category, platform, and asset group. Each segment currently returns the `base` slice (`stablecoinsOnly`, `governanceOnly` and `stablecoinsAndGovernance` are optional and absent from current responses).
 
 ```typescript
 const stats = await proClient.rwa.getStats();
@@ -905,7 +906,8 @@ const idMap = await proClient.rwa.getIdMap();
 Get a single asset by its underlying id.
 
 ```typescript
-const asset = await proClient.rwa.getAsset("1234");
+const { idMap } = await proClient.rwa.getList();
+const asset = await proClient.rwa.getAsset(String(Object.values(idMap)[0]));
 ```
 
 ### getAssetByCanonicalMarketId
@@ -913,7 +915,8 @@ const asset = await proClient.rwa.getAsset("1234");
 Get a single asset by its canonical market id (slug).
 
 ```typescript
-const asset = await proClient.rwa.getAssetByCanonicalMarketId("ondo-finance-usdy");
+const { canonicalMarketIds } = await proClient.rwa.getList();
+const asset = await proClient.rwa.getAssetByCanonicalMarketId(canonicalMarketIds[0]);
 ```
 
 ### getAssetsByChain / getAssetsByCategory / getAssetsByAssetGroup
@@ -931,8 +934,10 @@ const { data: usd } = await proClient.rwa.getAssetsByAssetGroup("USD");
 Get the smoothed historical series for a single asset by id or canonical market id.
 
 ```typescript
-const seriesById = await proClient.rwa.getChart("1234");
-const seriesByName = await proClient.rwa.getChartByName("ondo-finance-usdy");
+const { canonicalMarketIds, idMap } = await proClient.rwa.getList();
+const slug = canonicalMarketIds[0];
+const seriesById = await proClient.rwa.getChart(String(idMap[slug]));
+const seriesByName = await proClient.rwa.getChartByName(slug);
 // Returns: RwaHistoricalSeries
 ```
 
@@ -941,7 +946,8 @@ const seriesByName = await proClient.rwa.getChartByName("ondo-finance-usdy");
 Get the per-asset PG-cache backed chart, including a per-chain breakdown nested in each point.
 
 ```typescript
-const series = await proClient.rwa.getAssetChart("1234");
+const { idMap } = await proClient.rwa.getList();
+const series = await proClient.rwa.getAssetChart(String(Object.values(idMap)[0]));
 const latest = series.at(-1);
 for (const [chain, b] of Object.entries(latest?.chains ?? {})) {
   console.log(`${chain}: $${b.onChainMcap.toLocaleString()}`);
@@ -975,14 +981,10 @@ Each overview chart returns a row-per-timestamp time series with one column per 
 
 ```typescript
 const byChain = await proClient.rwa.getChainBreakdownChart({ key: "onChainMcap" });
-const byCategory = await proClient.rwa.getCategoryBreakdownChart({
-  key: "activeMcap",
-  includeStablecoin: true,
-});
+const byCategory = await proClient.rwa.getCategoryBreakdownChart({ key: "activeMcap" });
 const byPlatform = await proClient.rwa.getPlatformBreakdownChart();
 const byAssetGroup = await proClient.rwa.getAssetGroupBreakdownChart({
   key: "defiActiveTvl",
-  includeGovernance: true,
 });
 // Returns: RwaBreakdownChartResponse
 ```
@@ -1033,7 +1035,8 @@ const idMap = await proClient.rwaPerps.getIdMap();
 Get a single market by id or alias. The server resolves common aliases via the id-map before lookup.
 
 ```typescript
-const market = await proClient.rwaPerps.getMarket("hyperliquid:btc-usd");
+const [first] = await proClient.rwaPerps.getCurrent();
+const market = await proClient.rwaPerps.getMarket(first.id);
 ```
 
 ### getMarketsByContract / getMarketsByVenue / getMarketsByCategory / getMarketsByAssetGroup
@@ -1041,8 +1044,9 @@ const market = await proClient.rwaPerps.getMarket("hyperliquid:btc-usd");
 Filter the current snapshot by contract, venue, category, or asset group.
 
 ```typescript
-const byContract = await proClient.rwaPerps.getMarketsByContract("btc-usd");
-const byVenue = await proClient.rwaPerps.getMarketsByVenue("hyperliquid");
+const [first] = await proClient.rwaPerps.getCurrent();
+const byContract = await proClient.rwaPerps.getMarketsByContract(first.contract);
+const byVenue = await proClient.rwaPerps.getMarketsByVenue(first.venue);
 const byCategory = await proClient.rwaPerps.getMarketsByCategory("Treasuries");
 const byAssetGroup = await proClient.rwaPerps.getMarketsByAssetGroup("USD");
 ```
@@ -1052,7 +1056,8 @@ const byAssetGroup = await proClient.rwaPerps.getMarketsByAssetGroup("USD");
 Get the per-market historical chart by id or alias.
 
 ```typescript
-const series = await proClient.rwaPerps.getMarketChart("hyperliquid:btc-usd");
+const [first] = await proClient.rwaPerps.getCurrent();
+const series = await proClient.rwaPerps.getMarketChart(first.id);
 // Returns: RwaPerpsMarketChartPoint[]
 ```
 
@@ -1061,7 +1066,8 @@ const series = await proClient.rwaPerps.getMarketChart("hyperliquid:btc-usd");
 Get the aggregated historical chart for a single venue or category.
 
 ```typescript
-const venueSeries = await proClient.rwaPerps.getVenueChart("hyperliquid");
+const [first] = await proClient.rwaPerps.getCurrent();
+const venueSeries = await proClient.rwaPerps.getVenueChart(first.venue);
 const categorySeries = await proClient.rwaPerps.getCategoryChart("Treasuries");
 // Returns: RwaPerpsAggregateHistoricalPoint[]
 ```
@@ -1071,6 +1077,8 @@ const categorySeries = await proClient.rwaPerps.getCategoryChart("Treasuries");
 Get an overview breakdown chart, optionally scoped to a single venue or asset group. The upstream server restricts which `breakdown` values are valid for each scope; invalid combinations return `400`.
 
 ```typescript
+const [first] = await proClient.rwaPerps.getCurrent();
+
 const rows = await proClient.rwaPerps.getOverviewBreakdownChart({
   key: "openInterest",
   breakdown: "venue",
@@ -1079,7 +1087,7 @@ const rows = await proClient.rwaPerps.getOverviewBreakdownChart({
 const scopedRows = await proClient.rwaPerps.getOverviewBreakdownChart({
   key: "volume24h",
   breakdown: "baseAsset",
-  venue: "hyperliquid",
+  venue: first.venue,
 });
 // Returns: RwaPerpsBreakdownChartResponse
 ```
@@ -1089,9 +1097,10 @@ const scopedRows = await proClient.rwaPerps.getOverviewBreakdownChart({
 Get the contract breakdown chart, with one column per contract. Optionally scoped to a single venue or asset group.
 
 ```typescript
+const [first] = await proClient.rwaPerps.getCurrent();
 const rows = await proClient.rwaPerps.getContractBreakdownChart({
   key: "volume24h",
-  venue: "hyperliquid",
+  venue: first.venue,
 });
 ```
 
@@ -1100,8 +1109,9 @@ const rows = await proClient.rwaPerps.getContractBreakdownChart({
 Get the per-market funding payment history. Optional `startTime` / `endTime` are inclusive unix-second bounds. Numeric fields are returned as strings to preserve full Postgres NUMERIC precision.
 
 ```typescript
+const [first] = await proClient.rwaPerps.getCurrent();
 const sevenDaysAgo = Math.floor(Date.now() / 1000) - 7 * 24 * 60 * 60;
-const history = await proClient.rwaPerps.getFundingHistory("hyperliquid:btc-usd", {
+const history = await proClient.rwaPerps.getFundingHistory(first.id, {
   startTime: sevenDaysAgo,
 });
 // Returns: RwaPerpsFundingHistoryPoint[]

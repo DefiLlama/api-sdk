@@ -71,7 +71,8 @@ export class RwaModule {
    * ```typescript
    * const list = await client.rwa.getList();
    * console.log(`${list.canonicalMarketIds.length} markets across ${list.chains.length} chains`);
-   * const ondoId = list.idMap['ondo-finance-usdy'];
+   * const [slug] = list.canonicalMarketIds;
+   * const id = list.idMap[slug];
    * ```
    */
   async getList(): Promise<RwaListResponse> {
@@ -83,8 +84,8 @@ export class RwaModule {
 
   /**
    * Get aggregate stats for all tracked RWAs, segmented by chain, category,
-   * platform, and asset group. Each segment is split into four non-overlapping
-   * slices (`base`, `stablecoinsOnly`, `governanceOnly`, `stablecoinsAndGovernance`).
+   * platform, and asset group. Each segment currently returns the `base` slice;
+   * `stablecoinsOnly`, `governanceOnly` and `stablecoinsAndGovernance` are optional.
    * Requires a Pro API key.
    *
    * @returns Aggregate stats response.
@@ -116,7 +117,8 @@ export class RwaModule {
    * @example
    * ```typescript
    * const idMap = await client.rwa.getIdMap();
-   * const id = idMap['ondo-finance-usdy'];
+   * const [slug] = Object.keys(idMap);
+   * const id = idMap[slug];
    * if (id) {
    *   const chart = await client.rwa.getAssetChart(String(id));
    * }
@@ -138,12 +140,13 @@ export class RwaModule {
    *
    * @example
    * ```typescript
-   * const asset = await client.rwa.getAsset('1234');
+   * const { idMap } = await client.rwa.getList();
+   * const asset = await client.rwa.getAsset(String(Object.values(idMap)[0]));
    * console.log(`${asset.ticker} on ${asset.primaryChain ?? 'multi-chain'}`);
    * ```
    */
   async getAsset(id: string): Promise<RwaAsset> {
-    return this.client.get<RwaAsset>(`/${encodeURIComponent(id)}`, {
+    return this.client.get<RwaAsset>(`/rwa/${encodeURIComponent(id)}`, {
       requiresAuth: true,
       apiNamespace: "rwa",
     });
@@ -153,12 +156,13 @@ export class RwaModule {
    * Get a single RWA asset by its canonical market id (the human-readable slug).
    * Requires a Pro API key.
    *
-   * @param canonicalMarketId - Canonical market id, e.g. `'ondo-finance-usdy'`.
+   * @param canonicalMarketId - Canonical market id, taken from `getList().canonicalMarketIds`.
    * @returns The matching asset record.
    *
    * @example
    * ```typescript
-   * const asset = await client.rwa.getAssetByCanonicalMarketId('ondo-finance-usdy');
+   * const { canonicalMarketIds } = await client.rwa.getList();
+   * const asset = await client.rwa.getAssetByCanonicalMarketId(canonicalMarketIds[0]);
    * console.log(`Issuer: ${asset.issuer ?? 'unknown'}`);
    * ```
    */
@@ -250,7 +254,8 @@ export class RwaModule {
    *
    * @example
    * ```typescript
-   * const series = await client.rwa.getChart('1234');
+   * const { idMap } = await client.rwa.getList();
+   * const series = await client.rwa.getChart(String(Object.values(idMap)[0]));
    * const latest = series.at(-1);
    * console.log('Latest on-chain mcap:', latest?.onChainMcap);
    * ```
@@ -268,12 +273,13 @@ export class RwaModule {
    * and then calling {@link RwaModule.getChart}.
    * Requires a Pro API key.
    *
-   * @param name - Canonical market id, e.g. `'ondo-finance-usdy'`.
+   * @param name - Canonical market id, taken from `getList().canonicalMarketIds`.
    * @returns Smoothed historical series.
    *
    * @example
    * ```typescript
-   * const series = await client.rwa.getChartByName('ondo-finance-usdy');
+   * const { canonicalMarketIds } = await client.rwa.getList();
+   * const series = await client.rwa.getChartByName(canonicalMarketIds[0]);
    * ```
    */
   async getChartByName(name: string): Promise<RwaHistoricalSeries> {
@@ -293,7 +299,8 @@ export class RwaModule {
    *
    * @example
    * ```typescript
-   * const series = await client.rwa.getAssetChart('1234');
+   * const { idMap } = await client.rwa.getList();
+   * const series = await client.rwa.getAssetChart(String(Object.values(idMap)[0]));
    * const latest = series.at(-1);
    * if (latest) {
    *   for (const [chain, b] of Object.entries(latest.chains)) {
@@ -461,10 +468,8 @@ export class RwaModule {
     target: "chain" | "category" | "platform" | "assetGroup",
     options?: RwaBreakdownOptions
   ): Promise<RwaBreakdownChartResponse> {
-    const params: Record<string, string | boolean> = {};
+    const params: Record<string, string> = {};
     if (options?.key) params.key = options.key;
-    if (options?.includeStablecoin) params.includeStablecoin = true;
-    if (options?.includeGovernance) params.includeGovernance = true;
 
     return this.client.get<RwaBreakdownChartResponse>(
       `/chart/${target}-breakdown`,
