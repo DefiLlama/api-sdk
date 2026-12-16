@@ -53,4 +53,16 @@ for (const [name, mod, ns] of [["rwa", c.rwa, "rwa"], ["rwaPerps", c.rwaPerps, "
     ok++;
   }
 }
+// Chart rows pass through with explicit nulls intact (types declare these fields nullable).
+{
+  const row = { timestamp: 1, openInterest: null, volume24h: null, price: null, priceChange24h: null, fundingRate: null, premium: null, cumulativeFunding: null };
+  const prev = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify([row]), { status: 200, headers: { "content-type": "application/json" } });
+  for (const pts of [await c.rwaPerps.getMarketChart("xyz:xyz100"), await c.rwaPerps.getVenueChart("trade[XYZ]"), await c.rwaPerps.getCategoryChart("x")]) {
+    assert.deepEqual(pts, [row]);
+    assert.equal(pts[0].openInterest, null);
+  }
+  globalThis.fetch = prev;
+  ok++;
+}
 console.log(`contract: ${ok} checks passed`);

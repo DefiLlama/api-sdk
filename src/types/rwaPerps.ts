@@ -60,20 +60,20 @@ export interface RwaPerpsAggregateHistoricalPoint {
   referenceAssetGroup: string | null;
   assetClass: string[] | null;
   category: string[];
-  openInterest: number;
-  volume24h: number;
+  openInterest: number | null;
+  volume24h: number | null;
 }
 
 /** Time-series point returned by `/chart/:id` (per-market history). */
 export interface RwaPerpsMarketChartPoint {
   timestamp: number;
-  openInterest: number;
-  volume24h: number;
-  price: number;
+  openInterest: number | null;
+  volume24h: number | null;
+  price: number | null;
   priceChange24h: number | null;
   fundingRate: number | null;
   premium: number | null;
-  cumulativeFunding: number;
+  cumulativeFunding: number | null;
 }
 
 /** Lightweight enumeration response returned by `/list`. */
