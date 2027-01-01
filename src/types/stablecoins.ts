@@ -119,6 +119,12 @@ export interface StablecoinChainDataPoint {
   totalCirculating: PeggedAsset;
   /** Total circulating supply in USD on the chain */
   totalCirculatingUSD: PeggedAsset;
+  /** Total supply minted on the chain in USD */
+  totalMintedUSD?: PeggedAsset;
+  /** Total supply bridged to the chain in USD */
+  totalBridgedToUSD?: PeggedAsset;
+  /** Total unreleased supply on the chain */
+  totalUnreleased?: PeggedAsset;
 }
 
 /**
